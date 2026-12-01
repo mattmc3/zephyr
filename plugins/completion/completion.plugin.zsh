@@ -135,9 +135,17 @@ function run_compinit {
     zephyr-compaudit-warn &!
   fi
 
-  # Recompiles only if stale, and renames atomically, so concurrent shells are safe.
-  autoload -Uz zrecompile
-  zrecompile -q -p "$ZSH_COMPDUMP" &!
+  # Compile to a per-host, per-shell temp file and rename it over, so shells starting
+  # together never read a half-written .zwc.
+  local zwc=$ZSH_COMPDUMP.zwc tmp=$ZSH_COMPDUMP.$HOST.$$.zwc
+  if [[ -s $ZSH_COMPDUMP && ( ! -s $zwc || $ZSH_COMPDUMP -nt $zwc ) ]]; then
+    {
+      zmodload -F zsh/files b:zf_mv b:zf_rm
+      zcompile -R -- $tmp $ZSH_COMPDUMP 2>/dev/null &&
+        zf_mv -f -- $tmp $zwc ||
+        zf_rm -f -- $tmp
+    } &!
+  fi
 }
 
 # Let's talk about compinit for a second...
